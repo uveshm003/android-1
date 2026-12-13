@@ -38,11 +38,16 @@ class TagReaderActivity : BaseActivity() {
             }
         }
 
-        if (isNfcTag || isQrTag) {
-            val url = if (isNfcTag) NFCUtil.extractUrlFromNFCIntent(intent) else intent.data
-            viewModel.onIntentReceived(url = url, isNfcTag = isNfcTag)
-        } else {
-            finish()
+        // The tag is handled once per launch. On recreation (for example a rotation while the
+        // tag is processed) the scan is already reflected in the ViewModel state, so we must not
+        // handle the intent again or the tag would be sent to the server a second time.
+        if (savedInstanceState == null) {
+            if (isNfcTag || isQrTag) {
+                val url = if (isNfcTag) NFCUtil.extractUrlFromNFCIntent(intent) else intent.data
+                viewModel.onIntentReceived(url = url, isNfcTag = isNfcTag)
+            } else {
+                finish()
+            }
         }
     }
 }
