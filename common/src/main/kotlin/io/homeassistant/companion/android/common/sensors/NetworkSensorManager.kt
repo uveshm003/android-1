@@ -31,9 +31,11 @@ import io.homeassistant.companion.android.common.util.STATE_UNKNOWN
 import io.homeassistant.companion.android.common.util.SdkVersion
 import io.homeassistant.companion.android.common.util.fromHaName
 import io.homeassistant.companion.android.common.util.getStringOrElse
+import io.homeassistant.companion.android.common.util.kotlinJsonMapper
 import io.homeassistant.companion.android.common.util.toJsonObjectOrNull
 import io.homeassistant.companion.android.database.sensor.SensorSetting
 import io.homeassistant.companion.android.database.sensor.SensorSettingType
+import io.homeassistant.companion.android.database.sensor.toSensorsWithAttributes
 import java.lang.reflect.Method
 import java.net.Inet6Address
 import javax.inject.Inject
@@ -188,6 +190,7 @@ class NetworkSensorManager @Inject constructor(
             updateType = SensorManager.BasicSensor.UpdateType.INTENT,
         )
         private const val SETTING_GET_CURRENT_BSSID = "network_get_current_bssid"
+        private const val ATTRIBUTE_IP6_ADDRESSES = "ip6_addresses"
     }
 
     override fun docsLink(): String {
@@ -429,9 +432,22 @@ class NetworkSensorManager @Inject constructor(
             totalAddresses,
             ip6Addresses.statelessIcon,
             mapOf(
-                "ip6_addresses" to ipAddressList,
+                ATTRIBUTE_IP6_ADDRESSES to ipAddressList,
             ),
+            // The state is only the number of addresses, so a new address that replaces an old one
+            // would not be sent to the server without forcing the update.
+            forceUpdate = haveIP6AddressesChanged(ipAddressList),
         )
+    }
+
+    /**
+     * Returns `true` when [currentAddresses] differ from the IPv6 addresses stored for the sensor.
+     */
+    private suspend fun haveIP6AddressesChanged(currentAddresses: List<String>): Boolean {
+        val current = kotlinJsonMapper.encodeToString(currentAddresses)
+        return sensorRepository.getFull(ip6Addresses.id).toSensorsWithAttributes().any { sensorWithAttributes ->
+            sensorWithAttributes.attributes.firstOrNull { it.name == ATTRIBUTE_IP6_ADDRESSES }?.value != current
+        }
     }
 
     private suspend fun updateWifiLinkSpeedSensor() {
